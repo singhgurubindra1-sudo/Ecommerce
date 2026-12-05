@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=Jost:wght@300;400;500&display=swap">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=6">
 </head>
 <body>
 
@@ -28,6 +28,7 @@
     <button data-go="home">Home</button>
     <button data-go="studio">Our Story</button>
     <button data-go="collection">Collection</button>
+    <button data-go="preorder">Pre-order</button>
     <button data-go="feedback">Feedback</button>
     <button data-go="contact">Contact</button>
   </nav>
@@ -42,19 +43,36 @@
   <section class="hero" id="home">
     <canvas id="gl" aria-hidden="true"></canvas>
     <div class="hero-copy">
-      <p class="eyebrow">Winter 2026</p>
+      <p class="eyebrow">Winter Sale 2026 · up to <span id="sale-max">42</span>% off</p>
       <h1 class="display">Dressed<br><em>for me.</em></h1>
       <p class="lede">Original designs you will not find anywhere else, made in small numbers so your outfit stays yours.</p>
-      <button class="btn" data-go="collection">Shop the collection <span class="arrow">→</span></button>
+      <div class="hero-ctas"><button class="btn" data-go="collection">Shop the collection <span class="arrow">→</span></button><button class="btn ghost" data-go="preorder">Pre-order now</button></div>
     </div>
   </section>
 
   <div class="ticker" aria-hidden="true"><div class="ticker-run">
-    <span>Only at FOR ME</span><b>✦</b><span>Limited pieces</span><b>✦</b><span>Made for occasions</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
-    <span>Only at FOR ME</span><b>✦</b><span>Limited pieces</span><b>✦</b><span>Made for occasions</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
-    <span>Only at FOR ME</span><b>✦</b><span>Limited pieces</span><b>✦</b><span>Made for occasions</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
-    <span>Only at FOR ME</span><b>✦</b><span>Limited pieces</span><b>✦</b><span>Made for occasions</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
+    <span>Winter sale · up to 42% off</span><b>✦</b><span>Pre-order till 31 Dec 2026</span><b>✦</b><span>Use code WINTER5</span><b>✦</b><span>Only at FOR ME</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
+    <span>Winter sale · up to 42% off</span><b>✦</b><span>Pre-order till 31 Dec 2026</span><b>✦</b><span>Use code WINTER5</span><b>✦</b><span>Only at FOR ME</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
+    <span>Winter sale · up to 42% off</span><b>✦</b><span>Pre-order till 31 Dec 2026</span><b>✦</b><span>Use code WINTER5</span><b>✦</b><span>Only at FOR ME</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
+    <span>Winter sale · up to 42% off</span><b>✦</b><span>Pre-order till 31 Dec 2026</span><b>✦</b><span>Use code WINTER5</span><b>✦</b><span>Only at FOR ME</span><b>✦</b><span>Cash on delivery</span><b>✦</b>
   </div></div>
+
+  <section class="preorder" id="preorder">
+    <div class="wrap">
+      <div class="po-head rv">
+        <p class="eyebrow">Winter pre-order</p>
+        <h2 class="display sm">Pre-order.<br><em>Wear it first.</em></h2>
+        <p class="lede">Every piece in the collection is open for pre-order. We make yours to order and deliver it within <b><span class="po-days">22</span> days</b>, by <b class="po-date"></b> if you order today.</p>
+        <ul class="po-facts">
+          <li><b>22 days</b><span>Made to order and delivered to your door</span></li>
+          <li><b>Till 31 Dec 2026</b><span>Pre-order is only available until 31st December 2026</span></li>
+          <li><b>Winter prices</b><span>Prices may increase from January</span></li>
+        </ul>
+        <div class="po-clock" aria-live="off"><span>Pre-order closes in</span><b id="po-clock"></b></div>
+      </div>
+      <div class="po-list" id="po-list"></div>
+    </div>
+  </section>
 
   <section class="studio" id="studio">
     <div class="wrap">
@@ -142,6 +160,7 @@
             <button class="btn" id="add-btn">Add to cart</button>
           </div>
           <button class="btn solid" id="buy-btn">Buy now</button>
+          <p class="po-note" id="d-po" hidden></p>
           <button class="wish-toggle" id="d-wish"></button>
           <ul class="d-notes">
             <li>Cash on Delivery available</li>
@@ -168,7 +187,7 @@
     <div class="cart-foot" id="cart-foot">
       <p class="sub"><span>Subtotal</span><b id="cart-total"></b></p>
       <button class="btn solid" id="checkout-btn">Checkout</button>
-      <p class="fine">Pay by Cash on Delivery.</p>
+      <p class="fine">Pay online or by Cash on Delivery. Apply coupons at checkout.</p>
     </div>
   </div>
 </aside>
@@ -217,6 +236,19 @@
         <div class="field"><label for="co-pin">PIN code</label><input id="co-pin" class="num-in" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="6" placeholder="6 digits"></div>
       </div>
       <div class="field" id="co-city-other-wrap" hidden><label for="co-city-other">Your city, town or village</label><input id="co-city-other" type="text" maxlength="50"></div>
+      <h3 class="co-h">Coupon</h3>
+      <div class="coupon" id="co-coupon">
+        <div class="coupon-row" id="cp-row">
+          <input id="cp-code" type="text" maxlength="20" placeholder="Enter coupon code" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Coupon code">
+          <button type="button" class="btn" id="cp-apply">Apply</button>
+        </div>
+        <div class="coupon-on" id="cp-on" hidden><span class="coupon-tick">✓</span><p id="cp-on-text"></p><button type="button" id="cp-remove">Remove</button></div>
+        <p id="cp-msg" class="co-err" role="alert"></p>
+        <div class="offers" id="cp-offers">
+          <button type="button" class="ticket" data-code="WINTER5"><b>5%</b><span><strong>WINTER5</strong><em>5% off any order · tap to apply</em></span></button>
+          <button type="button" class="ticket" data-code="FORME10"><b>10%</b><span><strong>FORME10</strong><em>10% off orders over ₹3,000 · tap to apply</em></span></button>
+        </div>
+      </div>
       <h3 class="co-h">Payment</h3>
       <div class="pays">
         <label class="pay"><input type="radio" name="pay" id="co-online" value="online" checked><span><b>Pay online</b><i>UPI, cards, netbanking and wallets, secured by Razorpay.</i></span></label>
@@ -228,7 +260,11 @@
     <div class="co-sum">
       <h3 class="co-h">Order summary</h3>
       <div id="co-items" class="items"></div>
+      <p class="sub small"><span>Subtotal</span><b id="co-subtotal"></b></p>
+      <p class="sub small save" id="co-disc-row" hidden><span id="co-disc-label"></span><b id="co-disc"></b></p>
       <p class="sub"><span id="co-total-label">Total</span><b id="co-total"></b></p>
+      <p class="co-saved" id="co-saved"></p>
+      <p class="po-note" id="co-po" hidden></p>
     </div>
   </div>
   <div class="co-done" id="co-done" hidden>
@@ -244,6 +280,7 @@
   <button data-go="home">Home</button>
   <button data-go="studio">Our Story</button>
   <button data-go="collection">Collection</button>
+  <button data-go="preorder">Pre-order</button>
   <button data-go="feedback">Feedback</button>
   <button data-go="contact">Contact</button>
 </div>
@@ -251,6 +288,6 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://checkout.razorpay.com/v1/checkout.js" async></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

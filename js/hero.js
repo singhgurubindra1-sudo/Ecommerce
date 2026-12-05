@@ -89,7 +89,8 @@ export function initHero() {
     renderer.setSize(w, h, false);
     camera.aspect = a; camera.updateProjectionMatrix();
     const d = Math.max(8.6, (4.2 * 1.3) / (2 * TAN * a)), vh = 2 * d * TAN, vw = vh * a;
-    if (w <= 860) camera.position.set(0, -vh * .2, d); else camera.position.set(-vw * .21, 0, d);
+    // Desktop: the cloth sits a little high and back so the snowmen (js/winter.js) stand below it.
+    if (w <= 860) camera.position.set(0, -vh * .26, d * 1.08); else camera.position.set(-vw * .23 * 1.12, -vh * .1, d * 1.12);
     photos.visible = w > 1000;
   }
   resize();

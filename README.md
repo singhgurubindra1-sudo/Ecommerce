@@ -41,12 +41,27 @@ Netlify serves static files only, so the payment endpoints run there as Netlify 
 
 ## Payments (Razorpay Standard Checkout)
 
-- `POST /api/create-order` takes `{ items: [{ id, qty }] }`, prices them from `js/products.js` on the server, and creates a Razorpay order. The browser never decides the amount.
+- `POST /api/create-order` takes `{ items: [{ id, qty }], coupon? }`, prices them (and the coupon) from `js/products.js` and `lib/coupons.js` on the server, and creates a Razorpay order. The browser never decides the amount.
+- `POST /api/apply-coupon` takes `{ code, items }` and returns the discount and new total, so the checkout can show it before paying.
 - The checkout page opens the Razorpay window with that order.
 - `POST /api/verify-payment` checks the `razorpay_signature` with HMAC-SHA256 of `order_id|payment_id` using the key secret. The order is only confirmed if it matches.
 - Cash on Delivery still works without the payment server.
 
 Test mode: with `rzp_test_` keys, use Razorpay's test cards or UPI ID `success@razorpay` to complete a payment. No real money moves.
+
+## Coupons
+
+Codes live only on the server in `lib/coupons.js` (percent off, last valid date, minimum order). Current codes, both valid till 31 Dec 2026:
+
+- `WINTER5` – 5% off any order
+- `FORME10` – 10% off orders of ₹3,000 or more
+
+The tappable offer tickets in the checkout are in `index.html` (`#cp-offers`); keep them in step with `lib/coupons.js`.
+
+## Winter sale and pre-order
+
+- `mrp` on a product is its original price; the site shows it struck through with the % off, and the snowmen in the banner hold up those percentages (`js/winter.js`).
+- `PREORDER` in `js/products.js` sets the delivery time (22 days) and the closing date (31 Dec 2026). After that date the pre-order section and labels switch off by themselves.
 
 ## Edit the products
 
@@ -57,11 +72,13 @@ Everything lives in `js/products.js`: name, category, price, colour and descript
 - `index.html` – markup for the scenes, bag, product panel and menu
 - `css/style.css` – all styling
 - `lib/payments.js` – Razorpay order creation and signature check, shared by both hosts below
+- `lib/coupons.js` – coupon codes and order pricing (server only)
 - `server.js` – local Node server: serves the site and the payment endpoints
 - `netlify/functions/` – the same endpoints as Netlify Functions; `netlify.toml` configures the deploy
 - `js/main.js` – product grid, cart, wishlist, feedback, support, checkout (Razorpay or Cash on Delivery)
 - `js/india.js` – states and cities for the checkout dropdowns
 - `js/hero.js` – hero 3D cloth (three.js)
+- `js/winter.js` – falling snow and the discount snowmen in the banner
 - `js/cards.js` – draws the placeholder product cards
 - `js/vendor/` – three.js r170 (MIT)
 - `assets/` – logo files

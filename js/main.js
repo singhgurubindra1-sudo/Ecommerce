@@ -1,6 +1,7 @@
-import { PRODUCTS, SIZES, CURRENCY } from './products.js';
+import { PRODUCTS, SIZES, CURRENCY, PREORDER } from './products.js';
 import { drawCard, drawPhotoCard } from './cards.js';
 import { initHero } from './hero.js';
+import { initWinter } from './winter.js';
 import { INDIA } from './india.js';
 
 const $ = s => document.querySelector(s);
@@ -9,6 +10,25 @@ const money = n => CURRENCY + n.toLocaleString('en-IN');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const byId = id => PRODUCTS.find(p => p.id === id);
+// Rounded down so we never claim more off than the real saving.
+const pctOff = p => (p.mrp > p.price ? Math.floor((1 - p.price / p.mrp) * 100) : 0);
+const fmtDate = d => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Selling price, then the struck-through original price and the saving when a piece has one.
+function priceNodes(p) {
+  const nodes = [el('span', 'now', money(p.price))];
+  if (pctOff(p)) {
+    const was = el('s', 'was', money(p.mrp));
+    was.setAttribute('aria-label', `Original price ${money(p.mrp)}`);
+    nodes.push(was, el('span', 'off', `${pctOff(p)}% off`));
+  }
+  return nodes;
+}
+
+/* ------------------------------------------------------------------ winter pre-order (see PREORDER in products.js) */
+const preorderOpen = () => Date.now() <= Date.parse(PREORDER.until);
+const deliveryBy = () => new Date(Date.now() + PREORDER.days * 864e5);
+const preorderNote = () => `Pre-order: made for you and delivered within ${PREORDER.days} days, by ${fmtDate(deliveryBy())}. Pre-order is only available till 31st December 2026; prices may increase from January.`;
 
 const state = { current: 0, size: 'M', qty: 1, checkout: [], fromCart: false, rating: 5, ticketType: '' };
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -49,9 +69,10 @@ function makeCard(p, reveal, n = 0) {
   heart.dataset.wish = p.id;
   heart.addEventListener('click', () => toggleWish(p.id));
   const meta = el('p', '', p.cat);
-  meta.append(el('b', '', money(p.price)));
+  const price = el('b', 'price'); price.append(...priceNodes(p));
+  meta.append(price);
   card.append(pic, heart);
-  if (p.badge) card.append(el('span', 'badge', p.badge));
+  if (preorderOpen()) card.append(el('span', 'badge', 'Pre-order'));
   card.append(el('h3', '', p.name), meta);
   pic.addEventListener('click', () => go(p.id));
   if (fine && !reduce) {
@@ -124,7 +145,11 @@ function fillProduct(p) {
   showImage(p, 0);
   $('#d-cat').textContent = p.cat;
   $('#d-name').textContent = p.name;
-  $('#d-price').textContent = money(p.price);
+  $('#d-price').replaceChildren(...priceNodes(p));
+  const po = preorderOpen();
+  $('#buy-btn').textContent = po ? 'Pre-order now' : 'Buy now';
+  $('#d-po').hidden = !po;
+  if (po) $('#d-po').textContent = preorderNote();
   $('#d-desc').textContent = p.desc;
   $('#d-tone').textContent = p.tone;
   document.title = `${p.name} · FOR ME Studios`;
@@ -228,19 +253,59 @@ function openCheckout(lines, fromCart) {
   if (!lines.length) return;
   state.checkout = lines; state.fromCart = fromCart;
   const wrap = $('#co-items'); wrap.textContent = '';
-  let total = 0;
   lines.forEach(({ p, size, qty }) => {
-    total += p.price * qty;
     const side = el('div', 'item-side'); side.append(el('span', '', money(p.price * qty)));
     wrap.append(itemRow(p, `${p.tone} · Size ${size} · Qty ${qty}`, side));
   });
-  $('#co-total').textContent = $('#co-total-btn').textContent = money(total);
+  coupon = null; $('#cp-code').value = ''; $('#cp-msg').textContent = '';
+  renderTotals();
+  $('#co-po').hidden = !preorderOpen();
+  if (preorderOpen()) $('#co-po').textContent = preorderNote();
   $('#co-err').textContent = '';
   syncPay(); setBusy(false);
   $('#co-main').hidden = false; $('#co-done').hidden = true;
   ['#cart', '#wish', '#support'].forEach(x => setOpen(x, false));
   setOpen('#checkout', true);
   $('#checkout').scrollTop = 0;
+}
+/* coupons: the server checks the code and returns the discounted total, so the browser never decides the price */
+let coupon = null;
+const itemsOf = lines => lines.map(l => ({ id: l.p.id, qty: l.qty }));
+function totals() {
+  const subtotal = state.checkout.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const discount = coupon ? coupon.discount : 0;
+  return { subtotal, discount, total: subtotal - discount };
+}
+function renderTotals() {
+  const { subtotal, discount, total } = totals();
+  const mrp = state.checkout.reduce((s, l) => s + (l.p.mrp || l.p.price) * l.qty, 0);
+  $('#co-subtotal').textContent = money(subtotal);
+  $('#co-disc-row').hidden = !coupon;
+  if (coupon) { $('#co-disc-label').textContent = `Coupon ${coupon.code} (${coupon.percent}% off)`; $('#co-disc').textContent = '− ' + money(discount); }
+  $('#co-total').textContent = $('#co-total-btn').textContent = money(total);
+  const saved = mrp - total;
+  $('#co-saved').textContent = saved > 0 ? `You save ${money(saved)} on this order` : '';
+  $('#cp-row').hidden = $('#cp-offers').hidden = !!coupon;
+  $('#cp-on').hidden = !coupon;
+  if (coupon) $('#cp-on-text').replaceChildren(el('b', '', coupon.code), ` applied. You save ${money(discount)} more.`);
+}
+async function applyCoupon(code) {
+  code = String(code || '').trim().toUpperCase();
+  const msg = $('#cp-msg');
+  if (!code) { msg.textContent = 'Enter a coupon code first.'; $('#cp-code').focus(); return; }
+  $('#cp-apply').disabled = true; msg.textContent = '';
+  try {
+    const r = await postJson('/api/apply-coupon', { code, items: itemsOf(state.checkout) }, 'Coupons cannot be checked right now. Please try again in a moment.');
+    if (r.total !== totals().subtotal - r.discount) throw new Error('Prices have changed since you opened this page. Refresh the page and try again.');
+    coupon = { code: r.code, percent: r.percent, discount: r.discount };
+    $('#cp-code').value = '';
+    renderTotals();
+    toast(`${r.code} applied: ${money(r.discount)} off`);
+  } catch (err) {
+    msg.textContent = err.message;
+  } finally {
+    $('#cp-apply').disabled = false;
+  }
 }
 const OTHER = 'Other';
 function fillCities() {
@@ -265,11 +330,11 @@ function setBusy(on, label) {
 }
 const fail = msg => { confirming = false; setBusy(false); $('#co-err').textContent = msg; };
 
-async function postJson(url, body) {
+async function postJson(url, body, offline = 'Online payment is not available right now. Choose Cash on Delivery or try again later.') {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   let data = {};
   try { data = await res.json(); } catch { /* not JSON: no payment server behind this page */ }
-  if (!res.ok) throw new Error(data.error || 'Online payment is not available right now. Choose Cash on Delivery or try again later.');
+  if (!res.ok) throw new Error(data.error || offline);
   return data;
 }
 
@@ -280,6 +345,8 @@ function finishOrder(order) {
   $('#co-done-text').textContent = order.payment === 'Cash on Delivery'
     ? `Thank you, ${first}. Your order ${order.id} is confirmed. Please keep ${money(order.total)} ready in cash for delivery.`
     : `Thank you, ${first}. We received your payment of ${money(order.total)} and your order ${order.id} is confirmed. Payment reference: ${order.paymentId}.`;
+  if (order.preorder) $('#co-done-text').textContent += ` As a pre-order, it will reach you by ${fmtDate(new Date(order.deliveryBy))}.`;
+  coupon = null;
   confirming = false; setBusy(false);
   $('#co-main').hidden = true; $('#co-done').hidden = false;
   $('#checkout').scrollTop = 0;
@@ -290,7 +357,7 @@ async function payOnline(order) {
   setBusy(true, 'Starting payment…');
   let rz;
   try {
-    rz = await postJson('/api/create-order', { items: order.items.map(i => ({ id: i.id, qty: i.qty })) });
+    rz = await postJson('/api/create-order', { items: order.items.map(i => ({ id: i.id, qty: i.qty })), coupon: order.coupon || undefined });
   } catch (err) {
     return fail(err.message);
   }
@@ -352,9 +419,11 @@ function placeOrder(e) {
   const bad = checks.find(c => !c[1]);
   if (bad) { $('#co-err').textContent = bad[2]; $(bad[0]).focus(); return; }
   $('#co-err').textContent = '';
-  const total = state.checkout.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const { subtotal, discount, total } = totals();
   const order = {
-    id: 'FM' + Date.now().toString(36).toUpperCase().slice(-7), date: new Date().toISOString(), payment: 'Cash on Delivery', total,
+    id: 'FM' + Date.now().toString(36).toUpperCase().slice(-7), date: new Date().toISOString(), payment: 'Cash on Delivery',
+    subtotal, discount, coupon: coupon?.code || '', total,
+    preorder: preorderOpen(), deliveryBy: preorderOpen() ? deliveryBy().toISOString() : '',
     items: state.checkout.map(l => ({ id: l.p.id, name: l.p.name, size: l.size, qty: l.qty, price: l.p.price })),
     customer: { name: v('#co-name'), phone: '+91 ' + v('#co-phone'), address: v('#co-address'), city: v('#co-city') === OTHER ? v('#co-city-other') : v('#co-city'), state: v('#co-state'), pin: v('#co-pin') },
   };
@@ -471,6 +540,10 @@ function bindUI() {
   $('#d-wish').addEventListener('click', () => toggleWish(PRODUCTS[state.current].id));
   $('#checkout-btn').addEventListener('click', () => openCheckout(cartLines(), true));
   $('#co-form').addEventListener('submit', placeOrder);
+  $('#cp-apply').addEventListener('click', () => applyCoupon($('#cp-code').value));
+  $('#cp-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon($('#cp-code').value); } });
+  $('#cp-remove').addEventListener('click', () => { coupon = null; $('#cp-msg').textContent = ''; renderTotals(); });
+  $$('#cp-offers [data-code]').forEach(b => b.addEventListener('click', () => applyCoupon(b.dataset.code)));
   $$('input[name="pay"]').forEach(r => r.addEventListener('change', () => { $('#co-err').textContent = ''; syncPay(); }));
   Object.keys(INDIA).forEach(st => $('#co-state').append(new Option(st, st)));
   $('#co-state').addEventListener('change', fillCities);
@@ -503,6 +576,34 @@ function bindUI() {
   $$('.rv').forEach(x => io.observe(x));
 }
 
+/* ------------------------------------------------------------------ pre-order section */
+function renderPreorder() {
+  const sec = $('#preorder');
+  if (!preorderOpen()) { sec.remove(); $$('[data-go="preorder"]').forEach(b => b.remove()); return; }
+  $$('.po-days').forEach(x => (x.textContent = PREORDER.days));
+  $$('.po-date').forEach(x => (x.textContent = fmtDate(deliveryBy())));
+  const list = $('#po-list');
+  PRODUCTS.forEach(p => {
+    const row = el('article', 'po-item rv');
+    const img = el('img'); img.src = thumbs[p.id]; img.alt = `${p.name} in ${p.tone}`; img.loading = 'lazy';
+    const mid = el('div', 'po-mid');
+    const price = el('p', 'price'); price.append(...priceNodes(p));
+    mid.append(el('small', '', p.cat), el('h3', '', p.name), price);
+    const btn = el('button', 'btn solid', 'Pre-order');
+    btn.addEventListener('click', () => go(p.id));
+    row.append(img, mid, btn);
+    img.addEventListener('click', () => go(p.id));
+    list.append(row);
+  });
+  const clock = () => {
+    const ms = Date.parse(PREORDER.until) - Date.now();
+    if (ms <= 0) { $('#po-clock').textContent = 'Closed'; return; }
+    const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60;
+    $('#po-clock').textContent = `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m`;
+  };
+  clock(); setInterval(clock, 30000);
+}
+
 /* ------------------------------------------------------------------ boot */
 async function boot() {
   const fill = $('#loader-fill');
@@ -511,6 +612,10 @@ async function boot() {
   await buildCards();
   renderGrid();
   fill.style.width = '75%';
+  const deals = PRODUCTS.filter(pctOff).map(p => ({ id: p.id, name: p.name, short: p.name.split(' ')[0], percent: pctOff(p) }));
+  if (deals.length) $('#sale-max').textContent = Math.max(...deals.map(d => d.percent));
+  initWinter($('#home'), deals, id => go(id));
+  renderPreorder();
   try { initHero(); } catch (err) { console.warn('WebGL unavailable', err); $('#gl').style.display = 'none'; }
   bindUI();
   renderBag(); renderWish(); syncWish(); renderFeedback();

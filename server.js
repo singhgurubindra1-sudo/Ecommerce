@@ -1,5 +1,6 @@
 // FOR ME Studios server: serves the site and the Razorpay payment endpoints.
-//   POST /api/create-order    { items: [{ id, qty }] }  -> { order_id, amount, currency, key_id }
+//   POST /api/apply-coupon    { code, items: [{ id, qty }] } -> { code, percent, subtotal, discount, total }
+//   POST /api/create-order    { items: [{ id, qty }], coupon? }  -> { order_id, amount, currency, key_id }
 //   POST /api/verify-payment  { razorpay_order_id, razorpay_payment_id, razorpay_signature } -> { verified: true }
 // Credentials come from the environment (.env locally). On Netlify the same logic runs as functions (netlify/functions).
 
@@ -10,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 try { process.loadEnvFile(); } catch { /* no .env file: use the host's environment variables */ }
 const { createOrder, verifyPayment, paymentsConfigured } = await import('./lib/payments.js');
+const { applyCoupon } = await import('./lib/coupons.js');
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 8000;
@@ -68,7 +70,7 @@ async function serveStatic(req, res) {
 }
 
 /* ---------------------------------------------------------------- router */
-const ROUTES = { '/api/create-order': handle(createOrder), '/api/verify-payment': handle(verifyPayment) };
+const ROUTES = { '/api/create-order': handle(createOrder), '/api/verify-payment': handle(verifyPayment), '/api/apply-coupon': handle(applyCoupon) };
 
 http.createServer(async (req, res) => {
   const route = ROUTES[req.url.split('?')[0]];
