@@ -49,6 +49,16 @@ Netlify serves static files only, so the payment endpoints run there as Netlify 
 
 Test mode: with `rzp_test_` keys, use Razorpay's test cards or UPI ID `success@razorpay` to complete a payment. No real money moves.
 
+## Orders (Supabase)
+
+Every order placed on the site is saved to the `orders` table in Supabase, so you can see them live in the Supabase dashboard (Table Editor → orders).
+
+- `POST /api/save-order` prices the cart again on the server, checks the customer details, and for online payments checks the Razorpay signature and that the amount paid matches, before saving.
+- Online orders are saved as `payment_status = paid`; Cash on Delivery orders as `pay_on_delivery`.
+- Update the `status` column as you work on an order: new → confirmed → making → shipped → delivered (or cancelled / refunded).
+- The table is closed to the public (row level security with no policies); only the server, using `SUPABASE_SECRET_KEY`, can read or write it.
+- Needs `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in `.env` locally and in Netlify's environment variables.
+
 ## Coupons
 
 Codes live only on the server in `lib/coupons.js` (percent off, last valid date, minimum order). Current codes, both valid till 31 Dec 2026:
@@ -73,6 +83,7 @@ Everything lives in `js/products.js`: name, category, price, colour and descript
 - `css/style.css` – all styling
 - `lib/payments.js` – Razorpay order creation and signature check, shared by both hosts below
 - `lib/coupons.js` – coupon codes and order pricing (server only)
+- `lib/orders.js` – saves placed orders to Supabase (server only)
 - `server.js` – local Node server: serves the site and the payment endpoints
 - `netlify/functions/` – the same endpoints as Netlify Functions; `netlify.toml` configures the deploy
 - `js/main.js` – product grid, cart, wishlist, feedback, support, checkout (Razorpay or Cash on Delivery)
@@ -83,4 +94,4 @@ Everything lives in `js/products.js`: name, category, price, colour and descript
 - `js/vendor/` – three.js r170 (MIT)
 - `assets/` – logo files
 
-Prices are in INR. The cart, wishlist, feedback, support tickets and placed orders are saved only in the visitor's own browser (localStorage). Nothing is sent to a server yet, so orders do not reach the shop until a backend is connected.
+Prices are in INR. The cart, wishlist, feedback, support tickets and placed orders are saved only in the visitor's own browser (localStorage). Placed orders are also saved to Supabase (see above).

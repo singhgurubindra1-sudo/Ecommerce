@@ -352,6 +352,26 @@ function finishOrder(order) {
   $('#checkout').scrollTop = 0;
 }
 
+// Sends the order to the shop's order book (Supabase, via /api/save-order). The server prices it again.
+const saveRemote = (order, payment, rz = {}) => postJson('/api/save-order', {
+  payment,
+  items: order.items.map(i => ({ id: i.id, size: i.size, qty: i.qty })),
+  coupon: order.coupon || undefined,
+  customer: order.customer,
+  razorpay_order_id: rz.razorpay_order_id, razorpay_payment_id: rz.razorpay_payment_id, razorpay_signature: rz.razorpay_signature,
+}, 'We could not place your order right now. Please check your connection and try again.');
+
+async function placeCod(order) {
+  setBusy(true, 'Placing your order…');
+  try {
+    const saved = await saveRemote(order, 'cod');
+    if (saved.total !== order.total) throw new Error('Prices have changed since you opened this page. Refresh the page and try again.');
+    finishOrder({ ...order, id: saved.order_no });
+  } catch (err) {
+    fail(err.message);
+  }
+}
+
 async function payOnline(order) {
   if (!window.Razorpay) return fail('The payment window could not load. Check your connection, or choose Cash on Delivery.');
   setBusy(true, 'Starting payment…');
@@ -385,9 +405,16 @@ async function payOnline(order) {
           razorpay_signature: resp.razorpay_signature,
         });
         if (!v.verified) throw new Error('not verified');
-        finishOrder({ ...order, payment: 'Paid online', paymentId: resp.razorpay_payment_id, razorpayOrderId: resp.razorpay_order_id });
       } catch {
         fail(`We could not confirm your payment. If money was taken, raise a support ticket with payment reference ${resp.razorpay_payment_id} and we will sort it out.`);
+        return;
+      }
+      setBusy(true, 'Saving your order…');
+      try {
+        const saved = await saveRemote(order, 'online', resp);
+        finishOrder({ ...order, id: saved.order_no || order.id, payment: 'Paid online', paymentId: resp.razorpay_payment_id, razorpayOrderId: resp.razorpay_order_id });
+      } catch (err) {
+        fail(`Your payment went through (reference ${resp.razorpay_payment_id}), but we could not record the order: ${err.message} Please raise a support ticket with this reference and we will sort it out.`);
       }
     },
     modal: {
@@ -427,7 +454,7 @@ function placeOrder(e) {
     items: state.checkout.map(l => ({ id: l.p.id, name: l.p.name, size: l.size, qty: l.qty, price: l.p.price })),
     customer: { name: v('#co-name'), phone: '+91 ' + v('#co-phone'), address: v('#co-address'), city: v('#co-city') === OTHER ? v('#co-city-other') : v('#co-city'), state: v('#co-state'), pin: v('#co-pin') },
   };
-  if (payMode() === 'online') payOnline(order); else finishOrder(order);
+  if (payMode() === 'online') payOnline(order); else placeCod(order);
 }
 
 /* ------------------------------------------------------------------ feedback */
